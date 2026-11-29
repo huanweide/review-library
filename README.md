@@ -8,7 +8,7 @@
 
 > 说明：下面「核心理念」及 v0.5–v0.8 各章是分层架构时期的历史记录，保留作演进依据；**当前架构以 `core/` 与 `plugins/README.md` 为准**，历史章节里的「分层」「L1/L2/L3」不再适用于统一核心。
 
-[![version](https://img.shields.io/badge/version-1.6.4-blue.svg)](package.json)
+[![version](https://img.shields.io/badge/version-1.8.2-blue.svg)](package.json)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![tests](https://img.shields.io/badge/tests-24%2F25%20suites-brightgreen.svg)](#测试)
 [![offline-first](https://img.shields.io/badge/offline--first-local%20only-orange.svg)](#核心能力)
