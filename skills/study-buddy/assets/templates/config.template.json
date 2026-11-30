@@ -1,0 +1,49 @@
+{
+  "engine": "paddle",
+  "oxr": {
+    "base_url": "https://free-oxr.somark.ai/api/v1",
+    "api_key": "OXR_API_KEY",
+    "paid_base_url": "https://somark.ai/api/v1",
+    "max_pages_per_chunk": 20,
+    "max_mb_per_chunk": 10,
+    "timeout_seconds": 300,
+    "retry_429_seconds": 30
+  },
+  "paddle": {
+    "base_url": "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs",
+    "api_key": "paddle-token-123",
+    "model": "PaddleOCR-VL-1.6",
+    "max_pages_per_chunk": 100,
+    "max_mb_per_chunk": 45,
+    "timeout_seconds": 300,
+    "poll_seconds": 5,
+    "job_timeout_seconds": 1800,
+    "retry_429_seconds": 30
+  },
+  "mineru": {
+    "base_url": "https://mineru.net",
+    "api_key": "MinerU_API_KEY",
+    "model_version": "vlm",
+    "max_pages_per_chunk": 100,
+    "max_mb_per_chunk": 100,
+    "timeout_seconds": 300,
+    "poll_seconds": 3,
+    "job_timeout_seconds": 1800,
+    "agent_job_timeout_seconds": 120,
+    "retry_429_seconds": 30
+  },
+  "vlm": {
+    "base_url": "https://api.openai.com/v1",
+    "model": "gpt-4o",
+    "api_key": "sk-123",
+    "min_image_pixels": 64,
+    "max_concurrency": 10,
+    "max_attempts": 3,
+    "timeout_seconds": 120
+  },
+  "download": {
+    "max_attempts": 3,
+    "max_concurrency": 4,
+    "max_reocr_failures": 3
+  }
+}

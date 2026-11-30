@@ -37,6 +37,7 @@
 | Exam points / syllabus / slides | Auto-generated in parallel after a successful analysis; can also be regenerated per book |
 | Cross-index | Mindmap, outline, question types, exam points, syllabus and sources cross-link — six views of one analysis |
 | Model config | The server holds the key and lists available models; the frontend never touches the raw key |
+| Study workflows (study-buddy) | Bundles the full `Liunian06/study-buddy` workflow set: 10 routed workflows + 21 references + 17 templates + 7 scripts; `study-import.mjs` lays any PDF/PPT/Word into a fixed `course material / draft / mistake book` layout using local `pdf-parse` — zero API key |
 
 ## Screenshots
 
@@ -70,6 +71,26 @@ setx SILICONFLOW_MODEL "deepseek-ai/DeepSeek-V4.1-Flash"
 ```
 
 You can also open "Settings → Models & Keys" in the app, fill it in once and save. The key lands in `library/` (gitignored) and never enters Git.
+
+## Study Workflows (merged from study-buddy)
+
+The author of `ko-lesson` upgraded it to `Liunian06/study-buddy` (43 star, MIT). Its full workflow set now lives in `skills/study-buddy/` (70 files / 559 KB), with four necessary adaptations documented in `skills/study-buddy/ADAPTER.md`:
+
+- **Cloud OCR → local extraction**: `core/extract.js` (pdf-parse / OOXML) with `【P.N】` page anchors — zero API key.
+- **Own data directory → existing book library**: maps to `library/books/<id>/study/` (course material / draft / mistake book / crash-plan), no parallel store.
+- **Auto-update disabled**: upstream pulls would overwrite the local adaptations.
+- **Author donation / group QR codes removed**: not our assets.
+
+`scripts/study-import.mjs` bridges the two:
+
+```bash
+node scripts/study-import.mjs homework.pdf --course "Physics B-2"           # import + lay out study/
+node scripts/study-import.mjs homework.pdf --course "Physics B-2" --dry-run # preview only
+```
+
+Verified behaviour: an existing same-name book is reused (never duplicated); an already-imported file is skipped for storage but **still gets its study layout** (skip ≠ done); page anchors come from `segmentText` (`【P.N】`, not the raw `[[PAGE:N]]` marker); resolution order is explicit env override > bundled vendor > legacy sibling-skills layout. **30/30 suites still green** after the merge.
+
+**Boundary**: PDF-embedded images are not extracted (`core/images.js` only handles pptx/docx OOXML), so question figures need separate extraction. The "pass the exam fast" focus of study-buddy coexists with this project's "whole-book structuring" focus — neither overrides the other.
 
 ## Honest Limits
 

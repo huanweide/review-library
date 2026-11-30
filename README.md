@@ -12,7 +12,7 @@
 
 [![version](https://img.shields.io/badge/version-1.8.2-blue.svg)](package.json)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![tests](https://img.shields.io/badge/tests-24%2F25%20suites-brightgreen.svg)](#测试)
+[![tests](https://img.shields.io/badge/tests-30%2F30%20suites-brightgreen.svg)](#测试)
 [![offline-first](https://img.shields.io/badge/offline--first-local%20only-orange.svg)](#核心能力)
 
 ## 为什么这个项目值得 ⭐
@@ -43,6 +43,7 @@
 | 考点大全 / 考纲 / 幻灯片 | 分析成功后自动并行生成；也可以按书手动重新生成 |
 | 多方索引 | 导图、提纲、题型、考点大全、考纲、出处互相跳转，是同一份分析的六个切面 |
 | 模型配置 | 服务端持有密钥并列出可用模型；前端永不接触密钥原文 |
+| 陪学工作流（study-buddy） | 内嵌 `Liunian06/study-buddy` 全套工作流：10 个工作流路由 + 21 份 references + 17 个模板 + 7 个脚本；`study-import.mjs` 把 PDF/PPT/Word 直接铺成「课程资料 / 草稿 / 错题本」固定目录，抽取走本地 `pdf-parse`，零 API key |
 
 ## 60 秒上手
 
@@ -189,6 +190,30 @@ portal 作为兼容入口保留在 `http://localhost:5178/portal.html`。它左�
 打回的：Obsidian 双链与 md 文件体系、逐课生成、故事模式、一课一知识点、截图逐字 OCR、PBKDF2 主密码加密（对零基础用户负担过大）。「题目去重 / 幻觉重试」在 v0.4 曾被打回，**v0.5 已转正**，见下一节。
 > v0.6 澄清边界：这里打回的是「把知识库整体改成 md 双链文件体系」，**不是「知识点可视化」**。v0.6 已用分析结果内的知识点关系图（本地 SVG）补上后者，不改落盘格式、不引入 md 文件体系。
 
+### 陪学工作流 study-buddy（融合升级 · 2026-11-30）
+
+`ko-lesson` 的作者已把项目整体升级为 `Liunian06/study-buddy`（43 star，MIT）。这一版把它的**全量工作流**搬进 `skills/study-buddy/`（70 文件 / 559KB），保留原结构，只做四处必要适配——逐条理由见 `skills/study-buddy/ADAPTER.md`：
+
+| 原版 | 我们的适配 | 为什么 |
+|---|---|---|
+| SKILL.md 塞满细节 | 保留原版路由表：症状/触发词 → 工作流 → 产出 → 文件 | 主文件只做路由，细则按需读，token 花在刀刃上 |
+| 云端 OCR + API key | 换成本地 `core/extract.js`（pdf-parse / OOXML），逐页锚点 `【P.N】` | 零 key 可用，和整书分析共用一套抽取 |
+| 自建 `study-buddy-data/` 目录 | 映射到 `library/books/<id>/study/`（课程资料 / 草稿 / 错题本 / 速通计划） | 复用已有书库，不另起一套并行数据 |
+| 自动更新上游 | 关闭 | 防止上游拉取覆盖本地适配 |
+
+`scripts/study-import.mjs` 是把两者接起来的导入器：
+
+```bash
+# 把一份物理作业导进已有书库的「大学物理B-2」书，自动铺 study 目录
+node scripts/study-import.mjs 26271大物B-2作业.pdf --course "大学物理B-2"
+# dry-run：只预览不落盘
+node scripts/study-import.mjs 26271大物B-2作业.pdf --course "大学物理B-2" --dry-run
+```
+
+行为判据（实测）：复用同名书不重复建库；同书同 SHA 文件跳过入库但**仍补铺 study 目录**（跳过 ≠ 完成）；页锚点取 `segmentText` 后的 `【P.N】`（直接数原文 `【P.` 会得 0）；课程资料 + 组装稿 + manifest 三件齐。解析顺序：环境变量显式覆盖 > 仓内 vendor > 同辈 skills 旧布局。
+
+**边界**：PDF 内嵌图片抽不出来（`core/images.js` 只做 pptx/docx 的 OOXML 抽图），题图需单独提取；study-buddy 的「保过线」取向与本项目「整书结构化」取向并存，不互相覆盖。全量测试 **30/30 仍绿**。
+
 ## 出题质量保障（v0.5 新增）
 
 依据 4 组真实项目检索、23 条逐字符锚点（`PROCESS/research-出题质量增强/best-practices.md`）。核心判断：**校验器是本地代码，不是让模型自评有没有幻觉**——CRITIC 与 Huang et al.（ICLR 2024）都证明无外部反馈的自我纠错不可靠。
@@ -269,6 +294,8 @@ cd _e2e && node portable-check.js     # 单文件 exe CDP 10 项（含数据落�
 node scripts/verify-packaged.js       # 打包版 18 项
 node scripts/verify-asar-behavior.js  # 打包产物解出 lib 后的行为 5 项
 ```
+
+**当前门禁**：全量 `30/30` 套件通过（2026-11-30）。`test/images.test.js` 的图片判别样本已固化为夹具 `test/fixtures/images-sample.pptx`（334KB，slide7 内嵌 2 图）与 `images-sample.docx`（297KB），两格式抽出图的 SHA 一致；不再硬编码作者本机私有路径，干净 clone 也能跑绿。
 
 **v0.7 验收**：判别测试 `1 通过 / 31 失败`（旧代码）→ `42 通过 / 0 失败`；全量单测 `9/9` 套件通过；
 真浏览器 e2e **193/0**（零外链、零未捕获 JS 报错）；打包版 `18/0`；打包产物行为 `5/0`。
