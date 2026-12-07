@@ -1,11 +1,11 @@
 {
-  "name": "考搭子 KaoBuddy",
-  "short_name": "考搭子",
-  "description": "手机可用的免费备考 PWA，用自己的 API 做计划、学习、刷题和模考。",
+  "name": "天道书阁 Tiandao Library",
+  "short_name": "天道书阁",
+  "description": "把散乱资料读成知识点，一章一知识点讲透、练会、闯关、模拟考。本地优先，数据不出本机。",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#edf3ef",
-  "theme_color": "#194f46",
+  "background_color": "#F2EAD9",
+  "theme_color": "#223B34",
   "icons": [
     {
       "src": "/icons/icon.svg",

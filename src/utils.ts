@@ -217,6 +217,51 @@ export function getJsonArrayTexts(text: string) {
   return arrays;
 }
 
+/**
+ * 抢救截断输出里的完整 JSON 对象。
+ *
+ * 真机证据：马原三卷分块计划 33378 字符，两个片段的 `]` 都被 max_tokens 截断，
+ * `getJsonArrayTexts` 一律返回空 → 十几个完整知识点全丢。这里按「资料片段 N」
+ * 分段后逐段扫 `{}`，只收已经闭合且能 JSON.parse 的对象；被截断的那一个丢弃，
+ * 前面的完整对象全部保住。宁可少一个尾项，不可全军覆没。
+ */
+export function getCompleteJsonObjects(text: string): string[] {
+  const cleaned = stripMarkdown(text);
+  const segments = cleaned.split(/资料片段\s*\d+\s*抽取结果/);
+  const objects: string[] = [];
+  for (const segment of segments) {
+    let start = -1;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let index = 0; index < segment.length; index += 1) {
+      const char = segment[index];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (char === "\\") escaped = true;
+        else if (char === "\"") inString = false;
+        continue;
+      }
+      if (char === "\"") { inString = true; continue; }
+      if (char === "{") {
+        if (depth === 0) start = index;
+        depth += 1;
+      } else if (char === "}" && depth > 0) {
+        depth -= 1;
+        if (depth === 0 && start >= 0) {
+          const candidate = segment.slice(start, index + 1);
+          try {
+            const parsed = JSON.parse(candidate);
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) objects.push(candidate);
+          } catch { /* 非对象结构丢弃 */ }
+          start = -1;
+        }
+      }
+    }
+  }
+  return objects;
+}
+
 export function jsonModulesToHumanText(text: string) {
   const jsonTexts = getJsonArrayTexts(text);
   if (!jsonTexts.length) return "";
@@ -479,7 +524,13 @@ export function isGenericModuleText(text: string) {
 
 export function isGenericModuleTitle(title: string) {
   const cleaned = stripMarkdown(title).replace(/\s+/g, "");
-  return !cleaned || /^(好的|关于时间|知识点|模块|计划|任务|复习|练习)$/.test(cleaned) || isGenericModuleText(cleaned);
+  // 真机（马原三卷）证据：AI 会把练习指令当模块标题，如「做多选题55、57。」。
+  // 判据收紧到「动词开头 + 题/卷/表 收尾 + 短句」，不碰「真理的客观性」这类真概念。
+  const practiceInstruction = /^(做|完成|整理|背诵|复习|练习)[^。；;]{0,18}(题|卷|表|笔记)[\d、，,。；;\s]*$/.test(cleaned);
+  return !cleaned
+    || practiceInstruction
+    || /^(好的|关于时间|知识点|模块|计划|任务|复习|练习)$/.test(cleaned)
+    || isGenericModuleText(cleaned);
 }
 
 export function displayModuleTitle(title: string, note?: string) {
@@ -687,12 +738,19 @@ function mergeParsedModules(modules: StudyTask[]) {
 
 export function parseModulesFromPlan(content: string, projectId: string, noteId: string, existingCount: number, makeId: () => string): StudyTask[] {
   const jsonTexts = getJsonArrayTexts(content);
-  if (jsonTexts.length) {
-    try {
-      const data = jsonTexts.flatMap((jsonText) => {
-        const parsed = JSON.parse(jsonText);
-        return Array.isArray(parsed) ? parsed : [];
-      });
+  // 完整数组不可得时（分块输出被截断），逐段抢救闭合的 JSON 对象。
+  const objectTexts = jsonTexts.length ? [] : getCompleteJsonObjects(content);
+  const data: unknown[] = jsonTexts.length
+    ? jsonTexts.flatMap((jsonText) => {
+      try { const parsed = JSON.parse(jsonText); return Array.isArray(parsed) ? parsed : []; }
+      catch { return []; }
+    })
+    : objectTexts.flatMap((objectText) => {
+      try { return [JSON.parse(objectText)]; }
+      catch { return []; }
+    });
+  if (data.length) {
+    {
       const modules = data.flatMap((item, index) => {
         if (!item || typeof item !== "object") return [];
         const record = item as Record<string, unknown>;
@@ -737,8 +795,6 @@ export function parseModulesFromPlan(content: string, projectId: string, noteId:
         }] as StudyTask[];
       });
       return mergeParsedModules(modules);
-    } catch {
-      // Fall back to line parsing below.
     }
   }
   const blockText = stripMarkdown(content);

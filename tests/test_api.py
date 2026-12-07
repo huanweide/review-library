@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from backend.app.ai_client import chat_completion_with_usage, completion_timeout_seconds
-from backend.app.main import FallbackStaticFiles, app
+from backend.app.main import FallbackStaticFiles, app, PLAN_CHUNK_SIZE
 from backend.app.portable_launcher import configure_portable_environment
 from backend.app.runtime_paths import resolve_runtime_paths
 from backend.app.schemas import ApiConfig, ChatMessage
@@ -49,7 +49,8 @@ def test_no_legacy_demo_invite_codes_checked_in():
             continue
         try:
             content = path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
+        except (UnicodeDecodeError, OSError):
+            # Binary files and logs held open by the running server are not source.
             continue
         if legacy_prefix in content:
             offenders.append(str(path))
@@ -369,7 +370,8 @@ def test_plan_splits_long_materials_before_ai(monkeypatch):
         return "模块名称：关系模式；预计时间：45分钟；难度：中；重要排名：1；资料来源：数据库教材；证据：关系模式由属性集合构成；考察内容：关系模式、属性、元组；练习方式：做概念辨析题"
 
     monkeypatch.setattr("backend.app.main.chat_completion", fake_chat_completion)
-    long_content = "关系模式由属性集合构成。" * 900
+    # 内容长度按当前 chunk 大小动态生成，确保至少切成 2 块（测试分块行为而非具体块大小）
+    long_content = "关系模式由属性集合构成。" * (PLAN_CHUNK_SIZE // 11 + 20)
     response = client.post(
         "/api/ai/plan",
         json={
@@ -431,7 +433,8 @@ def test_plan_processes_all_material_chunks(monkeypatch):
                     "id": "material_db",
                     "title": "数据库教材",
                     "kind": "pdf",
-                    "content": "实体完整性、参照完整性和用户定义完整性。" * 4800,
+                    # 动态生成，确保切成 >10 块（原测试硬编码 4800 次是按 8000 chunk 算的）
+                    "content": "实体完整性、参照完整性和用户定义完整性。" * (PLAN_CHUNK_SIZE // 20 * 11),
                 }
             ],
         },

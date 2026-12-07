@@ -7,6 +7,7 @@ const DB_NAME = "kaobuddy-db";
 const DB_VERSION = 2;
 const API_CONFIG_KEY = "kaobuddy-api-config";
 const INVITE_STATE_KEY = "kaobuddy-invite-state";
+const SETUP_SEEN_KEY = "kaobuddy-setup-seen";
 
 type StoreName = "projects" | "materials" | "notes" | "tasks" | "mistakes" | "weak_points" | "mock_attempts";
 
@@ -64,6 +65,28 @@ function runMigrations(db: IDBDatabase, oldVersion: number) {
   }
 }
 
+function hasSavedAiCredentials(): boolean {
+  const rawApi = localStorage.getItem(API_CONFIG_KEY);
+  if (rawApi) {
+    try {
+      const config = JSON.parse(rawApi) as { api_key?: unknown };
+      if (typeof config.api_key === "string" && config.api_key.trim()) return true;
+    } catch {
+      // Broken config is treated as absent; the setup page will ask again.
+    }
+  }
+  const rawInvite = localStorage.getItem(INVITE_STATE_KEY);
+  if (rawInvite) {
+    try {
+      const state = normalizeInviteState(JSON.parse(rawInvite) as Partial<InviteState>);
+      if (state.inviteCode.trim() && state.validatedAt) return true;
+    } catch {
+      // Broken invite state is treated as absent.
+    }
+  }
+  return false;
+}
+
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -75,7 +98,7 @@ function openDb(): Promise<IDBDatabase> {
       request.result.onversionchange = () => request.result.close();
       resolve(request.result);
     };
-    request.onblocked = () => reject(new Error("请关闭其他考搭子页面，再重试数据操作。"));
+    request.onblocked = () => reject(new Error("请关闭其他天道书阁页面，再重试数据操作。"));
   });
 }
 
@@ -179,6 +202,8 @@ export const storage = {
       return null;
     }
   },
+  saveSetupSeen: () => localStorage.setItem(SETUP_SEEN_KEY, "1"),
+  getSetupSeen: (): boolean => localStorage.getItem(SETUP_SEEN_KEY) === "1" || hasSavedAiCredentials(),
   saveInviteState: (state: InviteState) => localStorage.setItem(INVITE_STATE_KEY, JSON.stringify(state)),
   getInviteState: (): InviteState => {
     const raw = localStorage.getItem(INVITE_STATE_KEY);

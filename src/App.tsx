@@ -6,14 +6,18 @@ import {
   Lightning, ListChecks, Notebook, PencilSimple, PlusCircle, ShieldCheck,
   Sparkle, StackPlus, Target, Ticket, Timer, Trash, UploadSimple, Video
 } from "@phosphor-icons/react";
-import { assertImageRecognitionSupported, gradeMock, gradePractice, importVideo, recognizeHandwriting, runAi, runCardsStream, runDailyPlan, runMemorize, runModulePractice, testApiConfig, verifyInviteCode, type AiAuthPayload, type AiResult } from "./api";
+import { assertImageRecognitionSupported, getRuntimeConfig, gradeMock, gradePractice, importVideo, recognizeHandwriting, runAi, runCardsStream, runDailyPlan, runMemorize, runModulePractice, testApiConfig, verifyInviteCode, type AiAuthPayload, type AiResult } from "./api";
 import { BrandMark, RenderHumanText, StatusToast } from "./components/Common";
+import TeachingFusion from "./components/TeachingFusion";
+import Classroom from "./components/Classroom";
 import { readAsDataUrl, readDocumentText, readPdfText, readPdfForAi, readPresentationText, readTextFile } from "./fileReaders";
 import { getGenerationGuard } from "./generationGuards";
 import { applyInviteVerification, isInviteReady, updateInviteCodeDraft } from "./inviteState";
+import { isAiReady, resolveInitialSetupStep, type SetupStep } from "./onboarding";
 const exportMockExamPdf = async (content: string, title: string) => (await import("./pdfExport")).exportMockExamPdf(content, title);
 import { BackupPanel } from "./components/BackupPanel";
 import { projectTextDraft, updateProjectTextDraft } from "./projectDrafts";
+import { questionBankFromMaterials } from "./questionBank";
 import { createId, storage } from "./storage";
 import type {
   AiNote, AiMode, ApiConfig, CardProgress, InviteState, LearnCard,
@@ -36,8 +40,7 @@ import { examStatus } from "./examStatus";
 import { nextCardRound } from "./learningSession";
 import { useCardLearning } from "./useCardLearning";
 
-type ProjectTab = "overview" | "materials" | "plan" | "mock" | "gap" | "module" | "result" | "review";
-type SetupStep = "intro" | "flow" | "api" | "project";
+type ProjectTab = "classroom" | "overview" | "materials" | "plan" | "mock" | "gap" | "module" | "result" | "review";
 type UploadQueueItem = {
   id: string;
   name: string;
@@ -46,7 +49,7 @@ type UploadQueueItem = {
 };
 
 const presets: ProviderPreset[] = [
-  { provider_name: "DeepSeek", base_url: "https://api.deepseek.com", model: "deepseek-v4-pro" },
+  { provider_name: "DeepSeek", base_url: "https://api.deepseek.com", model: "deepseek-flash" },
   { provider_name: "Kimi 国内", base_url: "https://api.moonshot.cn/v1", model: "kimi-k2.6" },
   { provider_name: "Kimi 国际", base_url: "https://api.moonshot.ai/v1", model: "kimi-k2.6" },
   { provider_name: "OpenAI", base_url: "https://api.openai.com/v1", model: "gpt-5.5" },
@@ -87,6 +90,7 @@ const moduleColumns: { status: ModuleStatus; title: string; hint: string }[] = [
 ];
 
 const visibleTabs: { tab: ProjectTab; label: string }[] = [
+  { tab: "classroom", label: "课堂" },
   { tab: "overview", label: "总览" },
   { tab: "materials", label: "资料" },
   { tab: "plan", label: "计划" },
@@ -96,13 +100,14 @@ const visibleTabs: { tab: ProjectTab; label: string }[] = [
 ];
 
 const setupSteps: { step: SetupStep; label: string }[] = [
-  { step: "intro", label: "认识考搭子" },
+  { step: "intro", label: "认识天道书阁" },
   { step: "flow", label: "使用流程" },
   { step: "api", label: "连接 AI" },
   { step: "project", label: "创建项目" }
 ];
 
 const tabIcons: Record<ProjectTab, typeof ChartDonut> = {
+  classroom: Notebook,
   overview: ChartDonut,
   materials: FileArrowUp,
   plan: Kanban,
@@ -133,7 +138,7 @@ export default function App() {
   const [weakPoints, setWeakPoints] = useState<WeakPoint[]>([]);
   const [mockAttempts, setMockAttempts] = useState<MockAttempt[]>([]);
   const [activeProjectId, setActiveProjectId] = useState("");
-  const [activeTab, setActiveTab] = useState<ProjectTab>("overview");
+  const [activeTab, setActiveTab] = useState<ProjectTab>("classroom");
   const [projectDraft, setProjectDraft] = useState(emptyProject);
   const [showNewProject, setShowNewProject] = useState(false);
   const [editingProjectId, setEditingProjectId] = useState("");
@@ -178,9 +183,12 @@ export default function App() {
   const [resultNote, setResultNote] = useState<AiNote | null>(null);
   const [status, setStatus] = useState("准备好了。");
   const [busyLabel, setBusyLabel] = useState("");
-  const [setupStep, setSetupStep] = useState<SetupStep>("intro");
+  const [setupStep, setSetupStep] = useState<SetupStep>(() =>
+    resolveInitialSetupStep(storage.getInviteState(), storage.getApiConfig(), storage.getSetupSeen())
+  );
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [showSetup, setShowSetup] = useState(false);
+  const [serverAiReady, setServerAiReady] = useState(false);
 
   async function refresh() {
     const [projectRows, materialRows, noteRows, taskRows, mistakeRows, weakPointRows, mockRows] = await Promise.all([
@@ -208,6 +216,22 @@ export default function App() {
     refresh();
   }, []);
 
+  useEffect(() => {
+    let alive = true;
+    getRuntimeConfig()
+      .then((runtime) => {
+        if (!alive || !runtime.ai_ready) return;
+        setServerAiReady(true);
+        storage.saveSetupSeen();
+        setSetupStep((step) => {
+          const saved = storage.getApiConfig();
+          return !saved?.api_key?.trim() && step !== "project" ? "project" : step;
+        });
+      })
+      .catch(() => { /* 后端未启动时仍允许手动填写配置 */ });
+    return () => { alive = false; };
+  }, []);
+
   const activeProject = useMemo(
     () => projects.find((project) => project.id === activeProjectId) || projects[0],
     [activeProjectId, projects]
@@ -226,6 +250,11 @@ export default function App() {
   const scopedNotes = useMemo(
     () => notes.filter((item) => item.project_id === activeProject?.id),
     [notes, activeProject]
+  );
+  // 题库来自已导入资料本身，不经过模型；资料变化时自动重建。
+  const scopedQuestionBank = useMemo(
+    () => questionBankFromMaterials(scopedMaterials),
+    [scopedMaterials]
   );
   const scopedModules = useMemo(
     () => tasks.filter((item) => item.project_id === activeProject?.id).sort((a, b) => taskOrder(a, 0) - taskOrder(b, 0)),
@@ -298,7 +327,11 @@ export default function App() {
   }
 
   function getAuthPayload(): AiAuthPayload {
-    return buildAiAuthPayload(latestInviteState(), apiConfig);
+    const current = latestInviteState();
+    if (current.aiMode !== "invite" && apiConfig.api_key.trim()) return buildAiAuthPayload(current, apiConfig);
+    if (current.aiMode === "invite" && isInviteReady(current)) return buildAiAuthPayload(current, apiConfig);
+    if (serverAiReady) return { server: true };
+    return buildAiAuthPayload(current, apiConfig);
   }
 
   function projectProgress(projectId: string) {
@@ -309,6 +342,7 @@ export default function App() {
 
   function requireApi() {
     if (!apiConfig.api_key.trim()) {
+      if (serverAiReady) return true;
       setStatus("先填 API Key，再让 AI 干活。");
       return false;
     }
@@ -325,10 +359,12 @@ export default function App() {
     if (currentInviteState.aiMode === "invite") {
       if (currentInviteState !== inviteState) setInviteState(currentInviteState);
       if (!currentInviteState.inviteCode.trim()) {
+        if (serverAiReady) return true;
         setStatus("先填邀请码，再让 AI 干活。");
         return false;
       }
       if (!isInviteReady(currentInviteState)) {
+        if (serverAiReady) return true;
         setStatus("先验证邀请码，再让 AI 干活。");
         return false;
       }
@@ -350,6 +386,7 @@ export default function App() {
       const result = await verifyInviteCode(code);
       const nextState = applyInviteVerification(inviteState, code, result, nowIso());
       saveInviteState(nextState);
+      if (result.valid) storage.saveSetupSeen();
       setStatus(result.valid ? "邀请码验证成功，AI 已连接。" : result.message);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "邀请码验证失败。");
@@ -379,6 +416,7 @@ export default function App() {
   async function saveApi(event?: FormEvent) {
     event?.preventDefault();
     storage.saveApiConfig(apiConfig);
+    storage.saveSetupSeen();
     saveInviteState({ ...inviteState, aiMode: "custom" });
     setStatus("API 配置成功，已保存在当前浏览器。");
   }
@@ -389,6 +427,7 @@ export default function App() {
     try {
       const result = await testApiConfig(apiConfig);
       storage.saveApiConfig(apiConfig);
+      storage.saveSetupSeen();
       saveInviteState({ ...inviteState, aiMode: "custom" });
       setStatus("API 连接成功，配置已完成。");
     } catch (error) {
@@ -400,11 +439,13 @@ export default function App() {
 
   function goSetupNext() {
     if (setupStep === "intro") {
+      storage.saveSetupSeen();
       setSetupStep("flow");
       setStatus("先看一遍流程，然后连接 AI。");
       return;
     }
     if (setupStep === "flow") {
+      storage.saveSetupSeen();
       setSetupStep("api");
       setStatus("下一步先填邀请码，或者连接自己的 API Key。");
       return;
@@ -412,6 +453,7 @@ export default function App() {
     if (setupStep === "api") {
       if (!requireAi()) return;
       if (latestInviteState().aiMode === "custom") storage.saveApiConfig(apiConfig);
+      storage.saveSetupSeen();
       setSetupStep("project");
       setStatus("AI 连接方式已保存，现在创建第一个考试项目。");
     }
@@ -444,10 +486,11 @@ export default function App() {
       updated_at: timestamp
     };
     await storage.saveProject(project);
+    storage.saveSetupSeen();
     setProjectDraft(emptyProject);
     setEditingProjectId("");
     setActiveProjectId(project.id);
-    setActiveTab("overview");
+    setActiveTab("classroom");
     setShowNewProject(false);
     setShowSetup(false);
     setStatus(editingProject ? "项目基本信息已更新。" : "考试项目已创建。");
@@ -474,7 +517,7 @@ export default function App() {
     if (activeProjectId === project.id) {
       const nextProject = projects.find((item) => item.id !== project.id);
       setActiveProjectId(nextProject?.id || "");
-      setActiveTab("overview");
+      setActiveTab("classroom");
       setSelectedModuleId("");
       setResultNote(null);
     }
@@ -657,6 +700,16 @@ export default function App() {
         content: result.content,
         created_at: nowIso()
       };
+      // F6: 模拟考必须先解析出题目再落库，0 题是假成功，保留原文供重试、不创建空试卷
+      if (mode === "mock-exam") {
+        const parsedPaper = parseMockQuestions(result.content);
+        if (!parsedPaper.questions.length) {
+          setStatus("AI 返回的试卷没有可答题目（格式不符），未创建模拟考。请重新生成或缩短资料后重试。原文已保留在结果页。");
+          setResultNote(note);
+          setActiveTab("result");
+          return;
+        }
+      }
       await storage.saveNote(note);
       let mockAttempt: MockAttempt | null = null;
       if (mode === "mock-exam") {
@@ -769,7 +822,7 @@ export default function App() {
   async function createModulesFromPlan(note: AiNote) {
     if (!activeProject) return;
     const parsed = parseModulesFromPlan(note.content, activeProject.id, note.id, visibleModules.length, () => createId('module'));
-    if (!parsed.length) return setStatus("这份计划没拆出进程、线程这类明确知识点名，可以重新生成或手动新增模块。");
+    if (!parsed.length) return setStatus("这份计划没从资料里解析出可用的知识点模块。请确认资料含明确概念或题目，或重新生成；也可以手动新增模块。");
 
     // Build a lookup of existing modules by normalized title key,
     // so regenerating the plan preserves memorization/cards/etc. for modules
@@ -930,7 +983,14 @@ export default function App() {
           `只讲解这个知识点：${moduleTitle}`,
           `它的考察内容：${module.exam_points || module.note || "请根据资料判断。"}`,
           "输出给零基础学生直接看的详细讲解：先用生活类比建立直觉，再讲核心概念和符号含义，然后给解题步骤，最后用资料里的具体题目做例题演示并总结易错点。",
-          "如果考察内容里有独木桥、水果盘、生产者消费者等题目，它们是这个知识点的例题，不要当成新的知识点标题。"
+          "如果考察内容里有独木桥、水果盘、生产者消费者等题目，它们是这个知识点的例题，不要当成新的知识点标题。",
+          "【方法论优先范式·必须遵守】在原有讲解之前加四段，用纯文本抬头标记，每段抬头单独占一行：",
+          "①「开场困惑：」先答这个知识点最高频的 3 个困惑，逐个拆，必须 point 到具体符号或量，不许笼统说注意理解。",
+          "②「方法论地图：」列出 1~2 套方法，每套用「方法① 名字：」起头，并分别用「核心动作：」「触发信号：」「失效条件：」三行给出。",
+          "③「概念四样：」依次用「精确是什么：」「不引入会怎样：」「边界：」「易混：」四行，讲清定义、麻烦场景、反例、最易混淆的成对概念。",
+          "④「零值当场推导：」凡出现 E=0、U=常数、通量为 0 这类省力项，必须先写一行「零值当场推导：」说明靠哪两个前提成立、哪个前提破了就不成立；不许写「已知结论」「显然为 0」。",
+          "结尾加「方法论模板：」给两套方法对照（起点/核心动作/能给什么/失效条件），再用「一句话：」收口并把开场 3 个困惑的答案嵌回去。",
+          "出题若涉及，用「经典可做：」「进阶可做：」「失效：」三态标记；失效题写清是哪一步做不了、必须换什么方法。"
         ].filter(Boolean).join("\n")
       });
       await storage.saveTask({
@@ -1230,6 +1290,9 @@ export default function App() {
           <p>可以先用内测邀请码，也可以切到自己的 API Key。</p>
         </div>
       </div>
+      {serverAiReady && !apiConfig.api_key.trim() && (
+        <p className="hint">本机环境变量已就绪，AI 已连接，不需要填写 Key。下面只在你想要改用别的 Key 时才需要动。</p>
+      )}
       <div className="plan-mode-toggle">
         <button
           type="button"
@@ -1269,7 +1332,7 @@ export default function App() {
             </select>
           </label>
           <label>API Key<input type="password" value={apiConfig.api_key} onChange={(event) => setApiConfig({ ...apiConfig, api_key: event.target.value })} placeholder="粘贴自己的 API Key" /></label>
-          <p className="hint">DeepSeek 的 Key 可以去开放平台创建。复制后粘到这里就好，KaoBuddy 只存在当前浏览器里，请求 AI 时临时转发，不写数据库。</p>
+          <p className="hint">DeepSeek 的 Key 可以去开放平台创建。复制后粘到这里就好，密钥只存在当前浏览器里，请求 AI 时临时转发，不写数据库。</p>
           <button type="button" className="text-button" onClick={() => setShowAdvancedApi((value) => !value)}>
             {showAdvancedApi ? "收起高级设置" : "高级设置"}
           </button>
@@ -1302,7 +1365,7 @@ export default function App() {
       <label>目标分数<input value={projectDraft.target_score} onChange={(event) => setProjectDraft({ ...projectDraft, target_score: event.target.value })} placeholder="可不填" /></label>
       <label>薄弱项<textarea value={projectDraft.weak_points} onChange={(event) => setProjectDraft({ ...projectDraft, weak_points: event.target.value })} placeholder="可不填，后面可以让 AI 推断" /></label>
       <div className="actions wrap">
-        <button type="submit"><CheckCircle size={18} weight="bold" />{editingProjectId ? "保存修改" : projects.length ? "保存项目" : "进入考搭子"}</button>
+        <button type="submit"><CheckCircle size={18} weight="bold" />{editingProjectId ? "保存修改" : projects.length ? "保存项目" : "进入书阁"}</button>
         {editingProjectId && (
           <button
             type="button"
@@ -1321,17 +1384,39 @@ export default function App() {
   );
 
   const setupIndex = setupSteps.findIndex((item) => item.step === setupStep);
+  const aiReady = isAiReady(inviteState, apiConfig, serverAiReady);
+
+  if (!projects.length && !showSetup && aiReady) {
+    return (
+      <motion.main className="home" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.24 }}>
+        <StatusToast className={statusClass} message={statusMessage} onCancel={cancelGeneration} />
+        <BackupPanel beforeImport={suspendSession} onImported={async () => { setSelectedModuleId(""); setResultNote(null); setMemorizeModuleId(""); setActiveTab("classroom"); await refresh(); }} disabled={busy || isStreamingCards} />
+        <section className="setup-shell app-section">
+          <div className="panel setup-panel">
+            <div className="panel-heading">
+              <span className="heading-icon"><Target size={20} weight="duotone" /></span>
+              <div>
+                <h2>创建第一个项目</h2>
+                <p>AI 已在本机就绪，不需要重新填写。填好科目和考试日期就能开始。</p>
+              </div>
+            </div>
+            {projectForm}
+          </div>
+        </section>
+      </motion.main>
+    );
+  }
 
   if (!projects.length || showSetup) {
     return (
       <motion.main className="home" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.24 }}>
         <StatusToast className={statusClass} message={statusMessage} onCancel={cancelGeneration} />
-        <BackupPanel beforeImport={suspendSession} onImported={async () => { setSelectedModuleId(""); setResultNote(null); setMemorizeModuleId(""); setActiveTab("overview"); await refresh(); }} disabled={busy || isStreamingCards} />
+        <BackupPanel beforeImport={suspendSession} onImported={async () => { setSelectedModuleId(""); setResultNote(null); setMemorizeModuleId(""); setActiveTab("classroom"); await refresh(); }} disabled={busy || isStreamingCards} />
         <section className="home-hero app-section">
           <div className="hero-copy">
             <BrandMark />
-            <p className="eyebrow">本地备考工作台</p>
-            <h1>临时抱佛脚，也要有章法。</h1>
+            <p className="eyebrow">把散乱资料读成知识点</p>
+            <h1>一章一知识点，讲透再过关。</h1>
             <div className="hero-actions">
               {!!projects.length && (
                 <button
@@ -1346,7 +1431,7 @@ export default function App() {
               )}
             </div>
           </div>
-          <div className="hero-command" aria-label="KaoBuddy 使用流程">
+          <div className="hero-command" aria-label="天道书阁使用流程">
             <div className="command-topline">
               <span>考前闭环</span>
               <strong>资料进来，计划出去</strong>
@@ -1384,12 +1469,12 @@ export default function App() {
                 <div className="panel-heading">
                   <span className="heading-icon"><Sparkle size={20} weight="duotone" /></span>
                   <div>
-                    <h2>考搭子能做什么</h2>
-                    <p>先把散乱资料收起来，再变成清晰的复习路线。</p>
+                    <h2>天道书阁能做什么</h2>
+                    <p>先把散乱资料读成一个整体，再一个知识点一个知识点讲透。</p>
                   </div>
                 </div>
-                <p>考搭子是一个本地备考助手。你只需要把课件、教材、笔记、手写资料或视频字幕放进来，它会自动整理资料、抽取知识点，并按重要程度生成学习模块。</p>
-                <p>资料越完整，预测越精准。考搭子会根据你导入的内容判断哪些知识点更可能考、哪些需要优先学，帮你把散乱资料变成清晰的复习路线。</p>
+                <p>天道书阁是一个本地备考工作台。把课件、教材、往年题、笔记或视频字幕放进来，它自动把资料拆成知识点模块，并标出每个模块的依据原文。</p>
+                <p>先讲透概念，再分解方法论，然后逐题闯关，掌握度满了才出整套模拟考。资料越完整，拆得越准。</p>
                 <p>不用再手动翻课件、抄重点、列计划。内测期间可以使用邀请码体验；额度用完后，也可以切换到自己的 API Key 继续使用。</p>
                 <div className="actions">
                   <button type="button" onClick={goSetupNext}><ListChecks size={18} weight="bold" />下一步：看使用流程</button>
@@ -1466,14 +1551,14 @@ export default function App() {
           className="secondary"
           onClick={() => {
             setShowSetup(true);
-            setSetupStep("intro");
+            setSetupStep(aiReady ? "api" : "intro");
             setShowNewProject(false);
-            setStatus("已打开初始化页面，可以回看流程或调整 API。");
+            setStatus(aiReady ? "已打开本机设置，可以直接修改 API 配置。" : "已打开初始化页面，可以回看流程或调整 API。");
           }}
         >
-          <Sparkle size={18} weight="bold" />初始化页面
+          <Sparkle size={18} weight="bold" />初始化与设置
         </button>
-        <BackupPanel beforeImport={suspendSession} onImported={async () => { setSelectedModuleId(""); setResultNote(null); setMemorizeModuleId(""); setActiveTab("overview"); await refresh(); }} disabled={busy || isStreamingCards} />
+        <BackupPanel beforeImport={suspendSession} onImported={async () => { setSelectedModuleId(""); setResultNote(null); setMemorizeModuleId(""); setActiveTab("classroom"); await refresh(); }} disabled={busy || isStreamingCards} />
         {showNewProject && <div className="sidebar-form">{projectForm}</div>}
         <div className="project-list">
           {projects.map((project) => (
@@ -1486,7 +1571,7 @@ export default function App() {
                 onClick={() => {
                   setActiveProjectId(project.id);
                   setProjectMenuOpen(false);
-                  setActiveTab("overview");
+                  setActiveTab("classroom");
                   setResultNote(null);
                   setSelectedModuleId("");
                 }}
@@ -1507,7 +1592,7 @@ export default function App() {
         <header className="workspace-head app-section">
           <div>
             <p className="eyebrow">当前项目</p>
-            <h1>{activeProject?.subject || "考搭子"}</h1>
+            <h1>{activeProject?.subject || "天道书阁"}</h1>
             <p>{activeProject ? `考试日期 ${activeProject.exam_date} · 目标 ${activeProject.target_score || "未填写"}` : "从左侧选择一个项目。"}</p>
           </div>
           <div className="progress-card">
@@ -1532,6 +1617,23 @@ export default function App() {
             );
           })}
         </nav>
+
+        {activeTab === "classroom" && (
+          <Classroom
+            key={activeProject?.id || "no-project"}
+            modules={visibleModules}
+            questions={scopedQuestionBank}
+            projectId={activeProject?.id || "no-project"}
+            projectTitle={activeProject?.subject || "这本书"}
+            onOpenModule={openModule}
+            onGenerateMock={() => {
+              // F3: 通关后一键出卷——预填时长并直接调生成，不停在「请填时长」的半链路
+              setMockDuration(30);
+              void runMode("mock-exam", "模拟考", `考试时长 ${30} 分钟。请按考试标准出一套完整试卷。`, 30);
+            }}
+            onGoMaterials={() => setActiveTab("materials")}
+          />
+        )}
 
         {activeTab === "overview" && (
           <section className="page-grid app-section">
@@ -1596,7 +1698,7 @@ export default function App() {
                 <div>
                   <span className="kind-badge">下一步</span>
                   <h2>先把资料放进来</h2>
-                  <p>先导入课件、教材、往年题、手写笔记或视频字幕，考搭子才有东西可拆。</p>
+                  <p>先导入课件、教材、往年题、手写笔记或视频字幕，书阁才有东西可拆。</p>
                 </div>
                 <button onClick={() => setActiveTab("materials")}>
                   <Lightning size={18} weight="bold" />去导入资料
@@ -2190,6 +2292,9 @@ export default function App() {
                     </div>
                   )}
                 </div>
+
+                {/* Teaching Fusion — 累计式方法论优先层（只读展示，不改原功能） */}
+                <TeachingFusion module={selectedModule} />
 
                 {/* Card Learning */}
                 {isStreamingCards ? (

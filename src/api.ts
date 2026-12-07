@@ -2,7 +2,10 @@ import type { ApiConfig, StudyMaterial, StudyProject, StudyTask } from "./types"
 
 const API_BASE = "";
 
-export type AiAuthPayload = { api_config: ApiConfig; inviteCode?: never } | { inviteCode: string; api_config?: never };
+export type AiAuthPayload =
+  | { api_config: ApiConfig; inviteCode?: never }
+  | { inviteCode: string; api_config?: never }
+  | { server?: true; api_config?: never; inviteCode?: never };
 
 export type AiResult = {
   content: string;
@@ -18,7 +21,7 @@ type AiPayload = AiAuthPayload & {
   extra?: string;
 };
 
-const LOCAL_BACKEND_OFFLINE_MESSAGE = "请求没有到达 KaoBuddy 后端，本地后端可能没有启动。请用 npm run dev 启动完整开发环境，或者双击 open-kaobuddy.command / open-kaobuddy.bat。";
+const LOCAL_BACKEND_OFFLINE_MESSAGE = "请求没有到达天道书阁后端，本地服务可能没有启动。请确认 8000 端口的守护服务正在运行。";
 
 export function isDeepSeekApiConfig(api_config: ApiConfig): boolean {
   const provider = api_config.provider_name.toLowerCase();
@@ -31,6 +34,11 @@ export function assertImageRecognitionSupported(auth: AiAuthPayload): void {
   if ("api_config" in auth && auth.api_config && isDeepSeekApiConfig(auth.api_config)) {
     throw new Error(DEEPSEEK_IMAGE_UNSUPPORTED_MESSAGE);
   }
+}
+
+export async function getRuntimeConfig(): Promise<{ ai_ready: boolean; mode: string }> {
+  const response = await fetch(`${API_BASE}/api/runtime/config`);
+  return parseApiResponse(response);
 }
 
 export async function parseApiResponse<T>(response: Response): Promise<T> {

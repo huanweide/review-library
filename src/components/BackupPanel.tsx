@@ -3,7 +3,7 @@ import { validateBackup } from '../backup';
 import { storage } from '../storage';
 import type { AppExport } from '../types';
 
-function downloadBackup(data: AppExport, prefix = 'kaobuddy-backup') {
+function downloadBackup(data: AppExport, prefix = 'tiandao-backup') {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
@@ -29,7 +29,7 @@ export function BackupPanel({ onImported, beforeImport, disabled = false }: { on
     setWorking(true);
     try {
       await beforeImport();
-      if (mode === 'replace') downloadBackup(await storage.exportAll(), 'kaobuddy-before-replace');
+      if (mode === 'replace') downloadBackup(await storage.exportAll(), 'tiandao-before-replace');
       await storage.importAll(pending, mode);
       await onImported(); setPending(null);
       setMessage(mode === 'merge' ? '备份已合并，同 ID 的本地记录已保留。' : '备份已恢复，替换前的数据已下载为单独文件。');

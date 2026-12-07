@@ -10,7 +10,7 @@ test("non-json API failures explain that the local backend may be offline", asyn
 
   await assert.rejects(
     () => parseApiResponse(response),
-    /本地后端可能没有启动/
+    /本地服务可能没有启动/
   );
 });
 

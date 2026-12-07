@@ -37,6 +37,56 @@ def server_api_config(max_tokens: int = 1800, model: str | None = None) -> ApiCo
     )
 
 
+def _local_server_credentials() -> tuple[str, str, str] | None:
+    """Read the machine's own AI environment, without exposing it to the browser.
+
+    Explicit KAOBUDDY_AI_* values win; common system variables are a fallback so
+    a local install works with the key the user already has on this machine.
+    """
+    explicit = (
+        (os.getenv("KAOBUDDY_AI_API_KEY") or "").strip(),
+        (os.getenv("KAOBUDDY_AI_BASE_URL") or "").strip(),
+        (os.getenv("KAOBUDDY_AI_MODEL") or "").strip(),
+    )
+    if all(explicit):
+        return explicit
+
+    deepseek_key = (os.getenv("DEEPSEEK_API_KEY") or "").strip()
+    if deepseek_key:
+        return (
+            deepseek_key,
+            (os.getenv("DEEPSEEK_BASE_URL") or "https://api.deepseek.com").strip(),
+            (os.getenv("DEEPSEEK_MODEL") or "deepseek-chat").strip(),
+        )
+    siliconflow_key = (os.getenv("SILICONFLOW_API_KEY") or "").strip()
+    if siliconflow_key:
+        return (
+            siliconflow_key,
+            (os.getenv("SILICONFLOW_BASE_URL") or "https://api.siliconflow.cn/v1").strip(),
+            (os.getenv("SILICONFLOW_MODEL") or "deepseek-ai/DeepSeek-V3").strip(),
+        )
+    return None
+
+
+def has_local_server_ai() -> bool:
+    return _local_server_credentials() is not None
+
+
+def local_server_api_config(max_tokens: int = 1800, model: str | None = None) -> ApiConfig:
+    credentials = _local_server_credentials()
+    if not credentials:
+        raise AiClientError("本机 AI 环境变量未配置。请设置 DEEPSEEK_API_KEY 或 KAOBUDDY_AI_API_KEY 后重试。")
+    api_key, base_url, configured_model = credentials
+    return ApiConfig(
+        provider_name="Tiandao Local",
+        base_url=base_url,
+        api_key=api_key,
+        model=(model or configured_model).strip(),
+        temperature=0.4,
+        max_tokens=max_tokens,
+    )
+
+
 def invite_pricing() -> Tuple[float, float]:
     raw_input_price = os.getenv("KAOBUDDY_AI_INPUT_CNY_PER_MILLION")
     raw_output_price = os.getenv("KAOBUDDY_AI_OUTPUT_CNY_PER_MILLION")
@@ -73,7 +123,11 @@ def _should_disable_deepseek_thinking(api_config: ApiConfig) -> bool:
     provider = api_config.provider_name.lower()
     base_url = api_config.base_url.lower()
     model = api_config.model.lower()
-    return model.startswith("deepseek-v4") and ("deepseek" in provider or "api.deepseek.com" in base_url)
+    is_deepseek_endpoint = "deepseek" in provider or "api.deepseek.com" in base_url
+    # DeepSeek V4 系列与 V4.1 Flash 都支持 thinking；备考生成不需要推理轨迹，
+    # 关掉可显著降低延迟。旧判据只认 deepseek-v4，会漏掉 deepseek-flash。
+    is_thinking_model = model.startswith("deepseek-v4") or model.startswith("deepseek-flash")
+    return is_deepseek_endpoint and is_thinking_model
 
 
 def _chat_completion_payload(api_config: ApiConfig, messages: List[ChatMessage], *, stream: bool = False) -> Dict[str, Any]:

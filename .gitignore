@@ -13,3 +13,9 @@ work/
 outputs/
 *.pyc
 *.egg-info/
+
+# 本机运行产物，不进版本库
+.watchdog.lock
+watchdog.log
+server.log
+server.err.log

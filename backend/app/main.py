@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import json,os,time
+import asyncio, json, os, time
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -19,6 +19,8 @@ from .ai_client import (
     chat_completion_with_usage,
     estimate_cost_cny,
     estimate_tokens_from_chars,
+    has_local_server_ai,
+    local_server_api_config,
     server_api_config,
 )
 from .invites import InviteError, ensure_invite_can_call, invite_limits, record_invite_usage, verify_invite
@@ -170,7 +172,7 @@ async def global_exception_handler(request: Request, exc: Exception) -> Response
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 ASSETS_DIR = DIST_DIR / "assets" if (DIST_DIR / "assets").exists() else STATIC_DIR / "assets"
 ICONS_DIR = DIST_DIR / "icons" if (DIST_DIR / "icons").exists() else STATIC_DIR / "icons"
-PLAN_CHUNK_SIZE = 8000
+PLAN_CHUNK_SIZE = 20000
 PLAN_MIN_TOKENS = 8000
 DEEPSEEK_IMAGE_UNSUPPORTED_MESSAGE = "DeepSeek 没有多模态，暂时不支持解析图片。"
 
@@ -235,6 +237,13 @@ async def health() -> dict:
     return {"ok": True}
 
 
+@app.get("/api/runtime/config")
+async def runtime_config() -> dict:
+    """Report local AI readiness only. Secrets never leave the server."""
+    ready = has_local_server_ai()
+    return {"ai_ready": ready, "mode": "server-env" if ready else "none"}
+
+
 def _content_length(content: Any) -> int:
     if isinstance(content, str):
         return len(content)
@@ -297,8 +306,14 @@ def _resolve_auth(
         log.info("ai auth", auth="custom", provider=api_config.provider_name, model=api_config.model)
         return api_config, None
 
-    # --- Invite path ---------------------------------------------------------
+    # --- Local server environment path --------------------------------------
     invite_code = (request.invite_code or "").strip()
+    if not invite_code and has_local_server_ai():
+        cfg = local_server_api_config(max_tokens=minimum_tokens or 1800)
+        log.info("ai auth", auth="server-env", model=cfg.model)
+        return cfg, None
+
+    # --- Invite path ---------------------------------------------------------
     if not invite_code:
         raise HTTPException(status_code=400, detail="请先填写邀请码，或切换到自带 API Key 模式。")
 
@@ -430,12 +445,9 @@ async def _run_plan(request: AiRequest) -> AiResponse:
         )
 
     log.info("plan generation start", chunks=len(chunks), material_count=len(request.materials))
-    plan_outputs: list[str] = []
-    last_remaining: int | None = None
-    last_remaining_budget_cny: float | None = None
     coverage_instruction = _coverage_instruction(request.project.target_score)
-    for index, chunk in enumerate(chunks, start=1):
-        log.info("plan chunk processing", chunk=index, total_chunks=len(chunks))
+
+    def build_messages(chunk: str) -> list[ChatMessage]:
         user_content = (
             '请从下面这一段导入资料中完整抽取知识点模块。考试时间和目标分数用于排序、估时和练习建议，但不要因为时间紧就漏掉本片段明确出现的知识点。不要补齐本片段没有依据的模块；如果需要补充背景，只能写在考察内容里的"补充理解"。\n\n'
             f"【考试项目】\n{format_project(request.project)}\n\n"
@@ -443,14 +455,35 @@ async def _run_plan(request: AiRequest) -> AiResponse:
             f"【资料】\n{chunk}\n\n"
             f"【补充要求】\n{request.extra or '无'}"
         )
-        messages = [
+        return [
             ChatMessage(role="system", content=PLAN_SYSTEM_PROMPT),
             ChatMessage(role="user", content=user_content),
         ]
-        response = await _chat_for_request(request, messages, PLAN_MIN_TOKENS)
-        last_remaining = response.remaining
-        last_remaining_budget_cny = response.remaining_budget_cny
-        plan_outputs.append(f"资料片段 {index} 抽取结果\n{response.content}")
+
+    # 自带 Key 模式：并发处理各块，显著缩短长资料耗时。
+    # 邀请码模式保持串行——邀请码有计费/余额校验，并发会带来竞态。
+    if request.api_config is not None:
+        log.info("plan parallel mode", chunks=len(chunks), auth="custom")
+        responses = await asyncio.gather(
+            *[_chat_for_request(request, build_messages(chunk), PLAN_MIN_TOKENS) for chunk in chunks]
+        )
+        # 按原块序拼接，不按完成序——evidence 与资料片段编号必须对应
+        plan_outputs = [
+            f"资料片段 {index} 抽取结果\n{response.content}"
+            for index, response in enumerate(responses, start=1)
+        ]
+        last_remaining = responses[-1].remaining if responses else None
+        last_remaining_budget_cny = responses[-1].remaining_budget_cny if responses else None
+    else:
+        plan_outputs: list[str] = []
+        last_remaining: int | None = None
+        last_remaining_budget_cny: float | None = None
+        for index, chunk in enumerate(chunks, start=1):
+            log.info("plan chunk processing", chunk=index, total_chunks=len(chunks))
+            response = await _chat_for_request(request, build_messages(chunk), PLAN_MIN_TOKENS)
+            last_remaining = response.remaining
+            last_remaining_budget_cny = response.remaining_budget_cny
+            plan_outputs.append(f"资料片段 {index} 抽取结果\n{response.content}")
 
     prefix = f"长资料已分块处理：本次处理 {len(chunks)} 个资料片段。"
     log.info("plan generation done", chunks=len(chunks))
