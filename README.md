@@ -11,7 +11,7 @@
 [![react](https://img.shields.io/badge/react-19-61DAFB?logo=react&logoColor=white)](package.json)
 [![offline-first](https://img.shields.io/badge/offline--first-local_orange.svg)](#配置)
 
-[三张图看懂](#三张图看懂) · [谁该用](#谁该用--谁先别用) · [优势](#它凭什么不一样) · [真机截图](#真机截图) · [快速开始](#怎么用) · [另一个项目：思维导图](https://github.com/huanweide/tiandao-mindmap)
+[真机截图](#真机截图四条路走一遍) · [谁该用](#谁该用--谁先别用) · [优势](#它凭什么不一样) · [真机截图](#真机截图四条路走一遍) · [快速开始](#怎么用) · [另一个项目：思维导图](https://github.com/huanweide/tiandao-mindmap)
 
 <sub>2026-12 真机实测：导入马原三套卷子（216 题），AI 拆出 16–39 个知识点（同一份资料的两次运行），全部带原文依据与出处；整卷 30 道模拟题全部标注「资料原题」。</sub>
 
@@ -21,30 +21,27 @@
 
 ---
 
-## 三张图看懂
+## 真机截图：四条路走一遍
 
-三张图分别是功能流程、简化架构、快速上手，都按项目真实源码生成，**每个节点都标了对应的文件与行号**，不确定的地方宁可不画。明暗两套主题，细节可编辑（同目录 `visuals.json`）。
+八张都是 2026-12 在隔离浏览器里真跑的 `1280×720` 实拍，数据来自本地真实项目（导入马原三套卷、216 题），不是示意图。
 
-### 资料怎么变成分数
+**① 零填写建项目 → ② 资料入库 → ③ AI 拆 39 个知识点（每个带证据）→ ④ 原题闯关 → ⑤ 判分 → ⑥ 错题本 → ⑦ 真题整卷**
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme-visuals/overview.dark.svg">
-  <img alt="复习图书馆 — 从一堆资料到能上考场的分" src="docs/readme-visuals/overview.light.svg" width="820">
-</picture>
+| ① 建项目（本机 Key 已就绪，不用填） | ② 资料导入 |
+|---|---|
+| ![建项目](docs/screenshots/01-project-setup-2026-12.png) | ![资料导入](docs/screenshots/03-materials-2026-12.png) |
 
-### 一个进程，四块分工
+| ③ AI 拆出的知识点，逐条带原文证据 | ④ 闯关：题目取自资料原题 |
+|---|---|
+| ![知识点计划](docs/screenshots/04-plan-2026-12.png) | ![闯关](docs/screenshots/05-challenge-2026-12.png) |
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme-visuals/architecture.dark.svg">
-  <img alt="复习图书馆 — 一个进程，四块分工" src="docs/readme-visuals/architecture.light.svg" width="820">
-</picture>
+| ⑤ 提交即判分：正确项标绿、你选的标红 | ⑥ 答错自动进错题本，可清空重练 |
+|---|---|
+| ![判分](docs/screenshots/06-judged-2026-12.png) | ![错题本](docs/screenshots/07-wrongbook-2026-12.png) |
 
-### 第一次跑通
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme-visuals/quickstart.dark.svg">
-  <img alt="复习图书馆 — 第一次跑通：四步" src="docs/readme-visuals/quickstart.light.svg" width="820">
-</picture>
+| ⑦ 模拟考只从资料真题组卷（共 30 题，不编造） | 工作台全景 |
+|---|---|
+| ![真题整卷](docs/screenshots/08-mock-exam-2026-12.png) | ![工作台](docs/screenshots/02-workbench-2026-12.png) |
 
 ## 谁该用 / 谁先别用
 
@@ -416,26 +413,6 @@ GitHub Actions 在每次 push 和 PR 时自动跑上面全部。CI 文件见 `.g
 同源部署 + 用户自带 Key 模式下，以上全部留空即可。
 
 如果 `KAOBUDDY_INVITE_STORE_PATH` 指向的文件已经存在，系统会继续读取里面原有的邀请码；`KAOBUDDY_INVITE_CODES` 只在第一次初始化新文件时使用，真实邀请码不要写进仓库。
-
----
-
-## 真机截图
-
-> 2026-12 真机实拍，数据来自本地真实书库，非示意图。用隔离浏览器创建项目并导入「马原自测卷 1-3」后逐页拍摄，用完已删除该浏览器副本。
-
-| 零填写建项目 | 工作台 | 资料导入 |
-|---|---|---|
-| ![零填写建项目](docs/screenshots/01-project-setup-2026-12.png) | ![工作台](docs/screenshots/02-workbench-2026-12.png) | ![资料导入](docs/screenshots/03-materials-2026-12.png) |
-
-| 知识模块计划 | 资料原题闯关 | 提交即判分 |
-|---|---|---|
-| ![知识模块计划](docs/screenshots/04-plan-2026-12.png) | ![资料原题闯关](docs/screenshots/05-challenge-2026-12.png) | ![提交判分](docs/screenshots/06-judged-2026-12.png) |
-
-| 答错进错题本 | 整卷只抽真题 |
-|---|---|
-| ![错题本](docs/screenshots/07-wrongbook-2026-12.png) | ![真题整卷](docs/screenshots/08-mock-exam-2026-12.png) |
-
-第三组两张是「它凭什么不一样」的证据：左图那道题故意选错，页面立刻给出「正确答案 C / 你选了 A」，并把题记进「错题本 · 1 题」；右图整卷写明「只从已导入资料的真题库组卷，共 30 题。题库不足时不会编造题目」，每道题下面都标着来源与「资料原题」。
 
 ---
 
