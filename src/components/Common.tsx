@@ -10,7 +10,7 @@ export function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
     <div className={compact ? "brand-lockup compact" : "brand-lockup"}>
       <span>
-        <strong>天道书阁</strong>
+        <strong>复习图书馆</strong>
         <small>TIANDAO LIBRARY</small>
       </span>
     </div>

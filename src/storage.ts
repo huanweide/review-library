@@ -98,7 +98,7 @@ function openDb(): Promise<IDBDatabase> {
       request.result.onversionchange = () => request.result.close();
       resolve(request.result);
     };
-    request.onblocked = () => reject(new Error("请关闭其他天道书阁页面，再重试数据操作。"));
+    request.onblocked = () => reject(new Error("请关闭其他复习图书馆页面，再重试数据操作。"));
   });
 }
 

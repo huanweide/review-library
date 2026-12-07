@@ -100,7 +100,7 @@ const visibleTabs: { tab: ProjectTab; label: string }[] = [
 ];
 
 const setupSteps: { step: SetupStep; label: string }[] = [
-  { step: "intro", label: "认识天道书阁" },
+  { step: "intro", label: "认识复习图书馆" },
   { step: "flow", label: "使用流程" },
   { step: "api", label: "连接 AI" },
   { step: "project", label: "创建项目" }
@@ -1431,7 +1431,7 @@ export default function App() {
               )}
             </div>
           </div>
-          <div className="hero-command" aria-label="天道书阁使用流程">
+          <div className="hero-command" aria-label="复习图书馆使用流程">
             <div className="command-topline">
               <span>考前闭环</span>
               <strong>资料进来，计划出去</strong>
@@ -1469,11 +1469,11 @@ export default function App() {
                 <div className="panel-heading">
                   <span className="heading-icon"><Sparkle size={20} weight="duotone" /></span>
                   <div>
-                    <h2>天道书阁能做什么</h2>
+                    <h2>复习图书馆能做什么</h2>
                     <p>先把散乱资料读成一个整体，再一个知识点一个知识点讲透。</p>
                   </div>
                 </div>
-                <p>天道书阁是一个本地备考工作台。把课件、教材、往年题、笔记或视频字幕放进来，它自动把资料拆成知识点模块，并标出每个模块的依据原文。</p>
+                <p>复习图书馆是一个本地备考工作台。把课件、教材、往年题、笔记或视频字幕放进来，它自动把资料拆成知识点模块，并标出每个模块的依据原文。</p>
                 <p>先讲透概念，再分解方法论，然后逐题闯关，掌握度满了才出整套模拟考。资料越完整，拆得越准。</p>
                 <p>不用再手动翻课件、抄重点、列计划。内测期间可以使用邀请码体验；额度用完后，也可以切换到自己的 API Key 继续使用。</p>
                 <div className="actions">
@@ -1592,7 +1592,7 @@ export default function App() {
         <header className="workspace-head app-section">
           <div>
             <p className="eyebrow">当前项目</p>
-            <h1>{activeProject?.subject || "天道书阁"}</h1>
+            <h1>{activeProject?.subject || "复习图书馆"}</h1>
             <p>{activeProject ? `考试日期 ${activeProject.exam_date} · 目标 ${activeProject.target_score || "未填写"}` : "从左侧选择一个项目。"}</p>
           </div>
           <div className="progress-card">

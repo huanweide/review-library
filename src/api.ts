@@ -21,7 +21,7 @@ type AiPayload = AiAuthPayload & {
   extra?: string;
 };
 
-const LOCAL_BACKEND_OFFLINE_MESSAGE = "请求没有到达天道书阁后端，本地服务可能没有启动。请确认 8000 端口的守护服务正在运行。";
+const LOCAL_BACKEND_OFFLINE_MESSAGE = "请求没有到达复习图书馆后端，本地服务可能没有启动。请确认 8000 端口的守护服务正在运行。";
 
 export function isDeepSeekApiConfig(api_config: ApiConfig): boolean {
   const provider = api_config.provider_name.toLowerCase();
