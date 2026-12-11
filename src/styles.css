@@ -2442,7 +2442,33 @@ form, .stack { display: grid; gap: 14px; }
 .cl-room-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--line); }
 .cl-room-foot .text-button { margin-left: auto; }
 
+/* 2026-12-11 答题增强：双模式 / 答案遮罩展开 / 逐项辨析 */
+.cl-room-head-actions { display: flex; align-items: center; gap: 16px; flex: none; }
+.feedback-mode-toggle { padding: 6px 12px; border: 1px solid var(--line-strong); background: transparent; color: var(--ink-soft); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.feedback-mode-toggle:hover { border-color: var(--accent); color: var(--accent); }
+.cl-q.mode-deferred .cl-q-option.muted { opacity: .7; }
+.cl-q-answer-block { margin-top: 10px; }
+.cl-q-exp-hint { margin: 8px 0 0; padding: 8px 12px; font-size: 12px; color: var(--muted); background: var(--surface-muted); }
+.cl-q-exp-toggle { margin-top: 8px; padding: 7px 14px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
+.cl-q-exp-toggle:hover { background: rgba(155,58,44,.06); }
+.cl-q-locked { margin-top: 10px; padding: 8px 12px; font-size: 12px; color: var(--muted); border-left: 3px solid var(--line-strong); background: var(--surface-muted); }
+.cl-reveal-all { display: block; margin: 16px 0; padding: 10px 20px; background: var(--ink); color: var(--bg); border: 0; font: inherit; font-size: 14px; cursor: pointer; }
+.cl-reveal-all:hover { opacity: .88; }
+.cl-q-layers { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.cl-layer { border: 1px solid var(--line-strong); background: var(--surface); }
+.cl-layer-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; background: transparent; border: 0; color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+.cl-layer-head:hover { background: var(--surface-hover); }
+.cl-layer-caret { flex: none; color: var(--accent); }
+.cl-layer-body { padding: 2px 14px 12px 30px; }
+.cl-layer-body p { margin: 6px 0; font-size: 13px; line-height: 1.8; color: var(--ink-soft); }
+.cl-layer-body p:first-child { color: var(--ink); }
+.cl-layer-item { border-top: 1px solid var(--line); padding-top: 6px; }
+.cl-layer-empty { color: var(--muted) !important; }
+
 @media (max-width: 680px) {
+  .cl-room-head { flex-direction: column; align-items: flex-start; }
+  .cl-room-head-actions { width: 100%; justify-content: space-between; }
+  .cl-progress { width: 100%; }
   .cl-room-head { flex-direction: column; align-items: flex-start; }
   .cl-progress { width: 100%; }
   .cl-stages { grid-template-columns: repeat(2, 1fr); }

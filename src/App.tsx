@@ -6,7 +6,7 @@ import {
   Lightning, ListChecks, Notebook, PencilSimple, PlusCircle, ShieldCheck,
   Sparkle, StackPlus, Target, Ticket, Timer, Trash, UploadSimple, Video
 } from "@phosphor-icons/react";
-import { assertImageRecognitionSupported, getRuntimeConfig, gradeMock, gradePractice, importVideo, recognizeHandwriting, runAi, runCardsStream, runDailyPlan, runMemorize, runModulePractice, testApiConfig, verifyInviteCode, type AiAuthPayload, type AiResult } from "./api";
+import { assertImageRecognitionSupported, getRuntimeConfig, gradeMock, gradePractice, importVideo, recognizeHandwriting, runAi, runCardsStream, runDailyPlan, runMemorize, runModulePractice, runExplain, testApiConfig, verifyInviteCode, type AiAuthPayload, type AiResult } from "./api";
 import { BrandMark, RenderHumanText, StatusToast } from "./components/Common";
 import TeachingFusion from "./components/TeachingFusion";
 import Classroom from "./components/Classroom";
@@ -17,8 +17,9 @@ import { isAiReady, resolveInitialSetupStep, type SetupStep } from "./onboarding
 const exportMockExamPdf = async (content: string, title: string) => (await import("./pdfExport")).exportMockExamPdf(content, title);
 import { BackupPanel } from "./components/BackupPanel";
 import { projectTextDraft, updateProjectTextDraft } from "./projectDrafts";
-import { questionBankFromMaterials } from "./questionBank";
+import { questionBankFromMaterials, type BankQuestion } from "./questionBank";
 import { createId, storage } from "./storage";
+import { parseExplainResponse, type QuestionExplanation } from "./explanation";
 import type {
   AiNote, AiMode, ApiConfig, CardProgress, InviteState, LearnCard,
   MaterialKind, Mistake, MistakeFilter, MockAttempt, ProviderPreset,
@@ -1008,6 +1009,35 @@ export default function App() {
     }
   }
 
+  /**
+   * 题库题逐项解析（2026-12-11）：把一组题组装给模型，返回按题 id 索引的解析。
+   * 失败返回空对象——前端诚实显示「暂无解析」，绝不编造。
+   */
+  async function handleExplain(questions: BankQuestion[]): Promise<Record<string, QuestionExplanation>> {
+    const list = (questions || []).filter((q) => q && (q.options || []).length >= 2 && q.answer);
+    if (!list.length || !activeProject) return {};
+    if (!isAiReady(latestInviteState(), apiConfig, serverAiReady)) return {};
+    const qText = list.map((q, i) => (
+      `第${i + 1}题（题号${q.number}）：${q.stem}\n` +
+      (q.options || []).map((o) => `${o.key}. ${o.text}`).join("\n") +
+      `\n正确答案：${q.answer}`
+    )).join("\n\n");
+    try {
+      const result = await runExplain({
+        ...getAuthPayload(),
+        project: toProjectPayload(activeProject),
+        materials: scopedMaterials.map(({ id, title, kind, content }) => ({ id, title, kind, content })),
+        extra: `请逐题讲解下面 ${list.length} 道题，按输入顺序输出同样长度的 JSON 数组。\n\n${qText}`
+      });
+      const parsed = parseExplainResponse(result.content);
+      const out: Record<string, QuestionExplanation> = {};
+      list.forEach((q, i) => { if (parsed[i]) out[q.id] = parsed[i]; });
+      return out;
+    } catch {
+      return {};
+    }
+  }
+
 
   // ---- Card Learning ----
 
@@ -1623,6 +1653,7 @@ export default function App() {
             key={activeProject?.id || "no-project"}
             modules={visibleModules}
             questions={scopedQuestionBank}
+            onExplain={handleExplain}
             projectId={activeProject?.id || "no-project"}
             projectTitle={activeProject?.subject || "这本书"}
             onOpenModule={openModule}

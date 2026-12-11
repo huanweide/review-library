@@ -118,6 +118,16 @@ export async function runMemorize(payload: AiPayload): Promise<AiResult> {
   return parseApiResponse<AiResult>(response);
 }
 
+/** 题库题逐项解析（2026-12-11）：题面由前端组装进 extra，模型只回结构化 JSON。 */
+export async function runExplain(payload: AiPayload): Promise<AiResult> {
+  const response = await fetch(`${API_BASE}/api/ai/explain`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  return parseApiResponse<AiResult>(response);
+}
+
 export async function runModulePractice(payload: AiPayload & { module_title: string; exam_points?: string }): Promise<AiResult> {
   const response = await fetch(`${API_BASE}/api/ai/module-practice`, {
     method: "POST",

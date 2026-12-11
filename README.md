@@ -4,7 +4,7 @@
 
 **资料扔进去，拆成带原文依据的知识点：讲透、练会、闯关、真题模拟考。跑在你自己机器上，资料不出门。**
 
-[![version](https://img.shields.io/badge/version-1.2.4-blue.svg)](package.json)
+[![version](https://img.shields.io/badge/version-1.3.0-blue.svg)](package.json)
 [![frontend tests](https://img.shields.io/badge/frontend_tests-94%2F94-brightgreen.svg)](#测试)
 [![backend tests](https://img.shields.io/badge/backend_tests-58%2F58-brightgreen.svg)](#测试)
 [![python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](requirements.txt)
@@ -23,7 +23,7 @@
 
 ## 真机截图：四条路走一遍
 
-八张都是 2026-12 在隔离浏览器里真跑的 `1280×720` 实拍，数据来自本地真实项目（导入马原三套卷、216 题），不是示意图。
+以下都是 2026-12 在隔离浏览器里真跑的 `1280×720` 实拍，数据来自本地真实项目（导入马原三套卷、216 题），不是示意图。
 
 **① 零填写建项目 → ② 资料入库 → ③ AI 拆 39 个知识点（每个带证据）→ ④ 原题闯关 → ⑤ 判分 → ⑥ 错题本 → ⑦ 真题整卷**
 
@@ -42,6 +42,17 @@
 | ⑦ 模拟考只从资料真题组卷（共 30 题，不编造） | 工作台全景 |
 |---|---|
 | ![真题整卷](docs/screenshots/08-mock-exam-2026-12.png) | ![工作台](docs/screenshots/02-workbench-2026-12.png) |
+
+### v1.3.0 新增：答案就是一份知识点梳理
+
+资料原题只有答案字母，现在由 AI 为每道题生成逐项解析。提交后答案默认遮住，点「展开逐项解析」看三层：**答案梳理 → 逐选项辨析 → 知识点梳理**，每层可单独折叠，再点收回。每个错误选项都写清错在哪、正确该是什么。
+
+| ⑧ 逐项辨析：A/B/C/D 各错在哪、为什么选 B | ⑨ 双模式：答完统一揭晓（做题时不告诉对错） |
+|---|---|
+| ![逐项辨析](docs/answer-ui-screenshots/09-逐项辨析-正式版.png) | ![答完统一揭晓](docs/answer-ui-screenshots/10-答完统一揭晓-正式版.png) |
+
+- **逐项解析按需生成**：进入闯关/模拟考时对当前题组批量生成，缓存到本机，下次不再调模型；AI 没配置或生成失败就诚实显示「暂无逐项解析」，绝不编造。
+- **两种判分模式**：`提交即判分`（答一题看一题）与 `答完统一揭晓`（整组答完再一起揭，适合自测），顶部按钮随时切换，按项目记住选择。
 
 ## 谁该用 / 谁先别用
 

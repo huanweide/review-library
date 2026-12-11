@@ -28,6 +28,7 @@ from .logging import get_logger, redact, set_request_id, log_timing
 from .prompts import (
     CARD_SYSTEM_PROMPT,
     DAILY_PLAN_SYSTEM_PROMPT,
+    EXPLAIN_SYSTEM_PROMPT,
     GRADE_PRACTICE_SYSTEM_PROMPT,
     MEMORIZE_SYSTEM_PROMPT,
     MOCK_GRADE_SYSTEM_PROMPT,
@@ -69,7 +70,7 @@ DIST_DIR = PATHS.dist_dir
 PUBLIC_DIR = PATHS.public_dir
 
 
-app = FastAPI(title="KaoBuddy API", version="1.2.4")
+app = FastAPI(title="KaoBuddy API", version="1.3.0")
 
 _raw_origins = os.getenv(
     "ALLOWED_ORIGINS",
@@ -697,6 +698,21 @@ async def module_practice(request: ModulePracticeRequest) -> AiResponse:
             "如果题目里出现表格，请直接排成清楚的表格。不要在解析中途停止。"
         ),
         5000,
+    )
+
+
+@app.post("/api/ai/explain", response_model=AiResponse)
+async def explain_questions(request: AiRequest) -> AiResponse:
+    """2026-12-11：题库题逐项解析。题面与答案放在 extra（前端组装），模型只回结构化 JSON。"""
+    return await _run_ai(
+        request,
+        EXPLAIN_SYSTEM_PROMPT,
+        (
+            "下面是要讲解的题目（每题含题干、选项和正确答案）。请严格按系统提示的 JSON 数组格式，"
+            "逐题输出答案梳理、每个选项为什么对/错、以及涉及的知识点。\n\n"
+            f"{request.extra or '（没有题目，直接停止）'}"
+        ),
+        6000,
     )
 
 

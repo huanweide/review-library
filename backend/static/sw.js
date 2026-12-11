@@ -1,6 +1,6 @@
 // 构建时写入版本和完整静态资源列表；开发模式不注册此模板。
-const CACHE_VERSION = "kaobuddy-1b069e749cdf2b5d";
-const SHELL = ["/","/manifest.webmanifest","/icons/icon.svg","/assets/_commonjsHelpers-_d1bhYXs.js","/assets/index-5GWEK83T.css","/assets/index-DLHh6Qqb.js","/assets/index-xzacxA-D.js","/assets/index.es-D7ny8Jc_.js","/assets/jszip.min-BSSsfq2I.js","/assets/jszip.min-Dwe8nWl1.js","/assets/pdf-CcZYcL52.js","/assets/pdf.worker-BgryrOlp.mjs","/assets/pdf.worker-rRTVGHQx.js","/assets/pdfExport-CcSZG3zg.js","/assets/purify.es-DedTAGkB.js","/index.html"];
+const CACHE_VERSION = "kaobuddy-b5bf984c6dad2174";
+const SHELL = ["/","/manifest.webmanifest","/icons/icon.svg","/assets/_commonjsHelpers-_d1bhYXs.js","/assets/index-BPtdMjHt.js","/assets/index-DLHh6Qqb.js","/assets/index-DkIPTCyd.css","/assets/index.es-B2cSlMCQ.js","/assets/jszip.min-BSSsfq2I.js","/assets/jszip.min-Dwe8nWl1.js","/assets/pdf-CcZYcL52.js","/assets/pdf.worker-BgryrOlp.mjs","/assets/pdf.worker-rRTVGHQx.js","/assets/pdfExport-DAZcJsFo.js","/assets/purify.es-DedTAGkB.js","/index.html"];
 const SHELL_URLS = new Set(SHELL);
 
 self.addEventListener("message", (event) => {

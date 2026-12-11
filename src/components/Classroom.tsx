@@ -5,10 +5,15 @@
  * 零侵入：只读 StudyTask 现有字段，不改后端、不改 storage、不改 prompt。
  * 概念四样/方法论/交互图示/三态出题复用 TeachingFusion 的解析，不在本组件重复实现。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, BookOpenText, Brain, CheckCircle, ClipboardText, Target } from "@phosphor-icons/react";
 import type { StudyTask } from "../types";
 import { judgeAnswer, questionsForModule, type BankQuestion } from "../questionBank";
+import {
+  optionReviewList, buildAnswerLayers, feedbackMode, revealState,
+  loadExplainCache, saveExplainCache, mergeExplainCache,
+  type QuestionExplanation, type FeedbackMode,
+} from "../explanation";
 import TeachingFusion from "./TeachingFusion";
 
 type Stage = "concept" | "method" | "challenge" | "exam";
@@ -55,6 +60,7 @@ type SavedProgress = {
   mastered: string[];
   answers: Record<string, AnswerRecord>;
   notes: Record<string, string>;
+  feedback?: string;  // 双反馈模式：instant / deferred
 };
 function loadProgress(projectId: string): SavedProgress | null {
   try {
@@ -67,6 +73,7 @@ function loadProgress(projectId: string): SavedProgress | null {
       mastered: parsed.mastered.filter((x: unknown) => typeof x === "string"),
       answers: parsed.answers && typeof parsed.answers === "object" ? parsed.answers : {},
       notes: parsed.notes && typeof parsed.notes === "object" ? parsed.notes : {},
+      feedback: typeof parsed.feedback === "string" ? parsed.feedback : undefined,
     };
   } catch { return null; }
 }
@@ -79,6 +86,7 @@ export default function Classroom({
   onOpenModule,
   onGenerateMock,
   onGoMaterials,
+  onExplain,
 }: {
   modules: StudyTask[];
   questions: BankQuestion[];
@@ -87,6 +95,7 @@ export default function Classroom({
   onOpenModule: (module: StudyTask) => void;
   onGenerateMock: () => void;
   onGoMaterials: () => void;
+  onExplain?: (questions: BankQuestion[]) => Promise<Record<string, QuestionExplanation>>;
 }) {
   const [stage, setStage] = useState<Stage>("concept");
   // F1: 进度按项目持久化；F4: projectId 变化重新初始化（组件带 key 时也会重挂载）
@@ -96,6 +105,14 @@ export default function Classroom({
   const [answers, setAnswers] = useState<Record<string, AnswerRecord>>(() => loadProgress(projectId)?.answers ?? {});
   const [notes, setNotes] = useState<Record<string, string>>(() => loadProgress(projectId)?.notes ?? {});
   const [picked, setPicked] = useState<Record<string, string[]>>({});
+  // 逐项解析缓存（按题 id，跨会话持久）；展开态（按题 id，仅本次会话）。
+  const [explanations, setExplanations] = useState<Record<string, QuestionExplanation>>(() => loadExplainCache());
+  const [expandedAnswers, setExpandedAnswers] = useState<Set<string>>(() => new Set());
+  const [openLayers, setOpenLayers] = useState<Record<string, Set<number>>>({});
+  const [explainBusy, setExplainBusy] = useState(false);
+  const [feedback, setFeedback] = useState<FeedbackMode>(() => feedbackMode(loadProgress(projectId)));
+  // 题库题答案是否已揭开（instant 提交即揭；deferred 整组统一揭晓）
+  const [answerRevealed, setAnswerRevealed] = useState<Set<string>>(() => new Set());
 
   const ordered = useMemo(
     () => [...modules].sort((a, b) => (a.importance_rank ?? 999) - (b.importance_rank ?? 999)),
@@ -124,6 +141,33 @@ export default function Classroom({
     [answers]
   );
 
+  // 逐项解析：进入闯关/模拟考时，对当前题组里还没缓存的题按需批量生成（最多 12 题一次，控成本）。
+  // 关键：React StrictMode 下 effect 会双调用，in-flight 标记必须用 ref（同步）而非 state，
+  // 否则第二次调用会在第一次 cleanup 后把结果丢掉，表现为「后端 200 但前端永远没解析」。
+  const explainTried = useRef<Set<string>>(new Set());
+  const explainInFlight = useRef(false);
+  useEffect(() => {
+    if (!onExplain || explainInFlight.current) return;
+    if (stage !== "challenge" && stage !== "exam") return;
+    const target = stage === "challenge" ? moduleQuestions : examQuestions;
+    const missing = (target || []).filter((q) => !explanations[q.id] && !explainTried.current.has(q.id)).slice(0, 12);
+    if (!missing.length) return;
+    missing.forEach((q) => explainTried.current.add(q.id)); // 试过一次就不再重试，避免失败后无限循环烧 API
+    explainInFlight.current = true;
+    setExplainBusy(true);
+    onExplain(missing).then((fresh) => {
+      if (!fresh || !Object.keys(fresh).length) return;
+      setExplanations((prev) => {
+        const merged = mergeExplainCache(prev, fresh);
+        saveExplainCache(merged);
+        return merged;
+      });
+    }).finally(() => {
+      explainInFlight.current = false;
+      setExplainBusy(false);
+    });
+  }, [stage, moduleQuestions, examQuestions, onExplain, explanations]);
+
   // F1: 进度变更即落盘（moduleIdx + mastered）
   useEffect(() => {
     try {
@@ -132,9 +176,10 @@ export default function Classroom({
         mastered: [...mastered],
         answers,
         notes,
+        feedback,
       }));
     } catch { /* 隐私模式下 localStorage 不可用，忽略，不影响本次会话 */ }
-  }, [projectId, moduleIdx, mastered, answers, notes]);
+  }, [projectId, moduleIdx, mastered, answers, notes, feedback]);
 
   // F4: 切换项目时重置到第一讲、概念阶段，防止越界与串数据
   useEffect(() => {
@@ -146,6 +191,12 @@ export default function Classroom({
     setPicked({});
     setStage("concept");
     setRevealed(new Set());
+    setFeedback(feedbackMode(saved ? { feedback: saved.feedback } : null));
+    setExpandedAnswers(new Set());
+    setOpenLayers({});
+    setAnswerRevealed(new Set());
+    setExplanations(loadExplainCache());
+    explainTried.current.clear();
   }, [projectId]);
 
   if (!ordered.length) {
@@ -190,6 +241,29 @@ export default function Classroom({
     if (verdict === "correct" && current) {
       setMastered((prev) => new Set(prev).add(current.id));
     }
+    // instant：提交即揭晓答案；deferred：只记录，等整组统一揭晓
+    if (feedbackMode({ feedback }) === "instant") {
+      setAnswerRevealed((prev) => new Set(prev).add(q.id));
+    }
+  };
+
+  /** 切换答案展开/收起（点一下看全文，再点收回） */
+  const toggleAnswerExpand = (qid: string) => {
+    setExpandedAnswers((prev) => {
+      const next = new Set(prev);
+      if (next.has(qid)) next.delete(qid); else next.add(qid);
+      return next;
+    });
+  };
+
+  /** 切换某个解析层的展开（默认只开第 0 层答案梳理） */
+  const toggleLayer = (qid: string, layerIdx: number) => {
+    setOpenLayers((prev) => {
+      const cur = prev[qid] || new Set<number>([0]);
+      const next = new Set(cur);
+      if (next.has(layerIdx)) next.delete(layerIdx); else next.add(layerIdx);
+      return { ...prev, [qid]: next };
+    });
   };
 
   const retryWrong = () => {
@@ -202,8 +276,16 @@ export default function Classroom({
     const record = answers[q.id];
     const selection = picked[q.id] || [];
     const multi = q.type === "multiple";
+    const mode = feedbackMode({ feedback });
+    const revealed = answerRevealed.has(q.id);
+    const exp = explanations[q.id];
+    const review = optionReviewList(q, exp);
+    const layers = exp ? buildAnswerLayers(exp) : [];
+    const expanded = expandedAnswers.has(q.id);
+    const openSet = openLayers[q.id] || new Set<number>([0]);
+
     return (
-      <article key={`${prefix}-${q.id}`} className={`cl-q ${record ? (record.verdict === "correct" ? "resolved correct" : "resolved wrong") : ""}`}>
+      <article key={`${prefix}-${q.id}`} className={`cl-q ${record ? (record.verdict === "correct" ? "resolved correct" : "resolved wrong") : ""} mode-${mode}`}>
         <div className="cl-q-stem">
           <span className="cl-q-no">{q.number}</span>
           <span>{q.stem}</span>
@@ -212,12 +294,13 @@ export default function Classroom({
         <div className="cl-q-options">
           {q.options.map((option) => {
             const on = selection.includes(option.key);
-            const right = record && [...q.answer].includes(option.key);
+            const row = review.find((r) => r.key === option.key);
+            const showRight = revealed && row?.correct;
             return (
               <button
                 key={option.key}
                 type="button"
-                className={`cl-q-option ${on ? "on" : ""} ${record && right ? "right" : ""}`}
+                className={`cl-q-option ${on ? "on" : ""} ${showRight ? "right" : ""} ${revealed && row && !row.correct ? "muted" : ""}`}
                 disabled={Boolean(record)}
                 onClick={() => togglePick(q.id, option.key, multi)}
               >
@@ -230,10 +313,45 @@ export default function Classroom({
           <button type="button" className="cl-q-submit" disabled={!selection.length} onClick={() => submitAnswer(q)}>
             提交作答 <ArrowRight size={16} weight="bold" />
           </button>
+        ) : mode === "deferred" && !revealed ? (
+          <div className="cl-q-locked">已作答 · 待整组揭晓</div>
         ) : (
-          <div className={`cl-q-verdict ${record.verdict}`}>
-            {record.verdict === "correct" ? "答对了 · 已计入掌握度" : `再看一遍 · 正确答案 ${q.answer}`}
-            {record.verdict === "wrong" && <span className="cl-q-picked">你选了 {record.picked.join("") || "未作答"}</span>}
+          <div className="cl-q-answer-block">
+            <div className={`cl-q-verdict ${record.verdict}`}>
+              {record.verdict === "correct" ? "答对了 · 已计入掌握度" : `再看一遍 · 正确答案 ${q.answer}`}
+              {record.verdict === "wrong" && <span className="cl-q-picked">你选了 {record.picked.join("") || "未作答"}</span>}
+            </div>
+            {!exp && (
+              <div className="cl-q-exp-hint">这一题暂无逐项解析{explainBusy ? "（正在生成…）" : ""}。</div>
+            )}
+            {exp && (
+              <>
+                <button type="button" className="cl-q-exp-toggle" onClick={() => toggleAnswerExpand(q.id)}>
+                  {expanded ? "收起解析" : "展开逐项解析 ▾"}
+                </button>
+                {expanded && (
+                  <div className="cl-q-layers">
+                    {layers.map((layer, li) => (
+                      <div key={li} className={`cl-layer ${openSet.has(li) ? "open" : ""}`}>
+                        <button type="button" className="cl-layer-head" onClick={() => toggleLayer(q.id, li)}>
+                          <span className="cl-layer-caret">{openSet.has(li) ? "▾" : "▸"}</span>
+                          {layer.title}
+                        </button>
+                        {openSet.has(li) && (
+                          <div className="cl-layer-body">
+                            {layer.body && <p>{layer.body}</p>}
+                            {layer.items.map((item, ii) => (
+                              <p key={ii} className="cl-layer-item">{item}</p>
+                            ))}
+                            {!layer.body && !layer.items.length && <p className="cl-layer-empty">（资料未提供这一层）</p>}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
           </div>
         )}
       </article>
@@ -250,8 +368,18 @@ export default function Classroom({
             {ordered.length} 个知识点 · 当前第 {moduleIdx + 1} 讲 · 掌握度 {mastery}%
           </p>
         </div>
-        <div className="cl-progress" role="img" aria-label={`掌握度 ${mastery}%`}>
-          <div className="cl-progress-bar" style={{ width: `${mastery}%` }} />
+        <div className="cl-room-head-actions">
+          <button
+            type="button"
+            className="feedback-mode-toggle"
+            title="切换答题后何时显示对错与解析"
+            onClick={() => setFeedback((m) => (m === "deferred" ? "instant" : "deferred"))}
+          >
+            {feedback === "deferred" ? "模式：答完统一揭晓" : "模式：提交即判分"}
+          </button>
+          <div className="cl-progress" role="img" aria-label={`掌握度 ${mastery}%`}>
+            <div className="cl-progress-bar" style={{ width: `${mastery}%` }} />
+          </div>
         </div>
       </header>
 
@@ -289,6 +417,13 @@ export default function Classroom({
                   以下 {moduleQuestions.length} 题按这一讲的资料出处从原题库精确取出。先选再提交，答对计入掌握度，答错进错题列表。
                 </p>
                 {moduleQuestions.map((q) => renderBankQuestion(q, "module"))}
+                {feedback === "deferred" && moduleQuestions.length > 0 && (
+                  <button type="button" className="cl-reveal-all" onClick={() => {
+                    setAnswerRevealed((prev) => new Set([...prev, ...moduleQuestions.filter((q) => answers[q.id]).map((q) => q.id)]));
+                  }}>
+                    统一揭晓全部已作答题目
+                  </button>
+                )}
               </>
             )}
             {textQuestions.length > 0 && (
@@ -367,7 +502,16 @@ export default function Classroom({
                   本卷只从已导入资料的真题库组卷，共 {examQuestions.length} 题。题库不足时不会编造题目。
                 </p>
                 {examQuestions.length > 0 ? (
-                  examQuestions.map((q) => renderBankQuestion(q, "exam"))
+                  <>
+                    {examQuestions.map((q) => renderBankQuestion(q, "exam"))}
+                    {feedback === "deferred" && examQuestions.length > 0 && (
+                      <button type="button" className="cl-reveal-all" onClick={() => {
+                        setAnswerRevealed((prev) => new Set([...prev, ...examQuestions.filter((q) => answers[q.id]).map((q) => q.id)]));
+                      }}>
+                        统一揭晓全部已作答题目
+                      </button>
+                    )}
+                  </>
                 ) : (
                   <div className="cl-noq">资料里没有解析出可用原题，书阁不编造整卷。请先导入带答案的题目资料。</div>
                 )}
